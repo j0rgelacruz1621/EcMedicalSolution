@@ -37,6 +37,8 @@ import {
 import { getPatient, getPatientVitalsHistory, type Patient, type PatientVitals } from '../../../services/patients/patient-services';
 import { getAppointments } from '../../../services/appointments/appointment-services';
 import type { Recipe } from '../../../services/recipes/recipe-services';
+import { getPatientPreoperativeEvaluations, createPreoperativeEvaluation, type PreoperativeEvaluation } from '../../../services/preoperative-evaluations/preoperative-evaluation-services';
+import PreoperativeEvaluationModal, { type PreoperativeEvaluationForm } from '../../modals/preoperative-evaluation';
 
 
 
@@ -101,10 +103,8 @@ export default function PatientFileView() {
   const [previewRecipeId, setPreviewRecipeId] = useState<number | null>(null);
   const [recipesRefreshKey, setRecipesRefreshKey] = useState(0);
   const [isPreoperativeHistoryOpen, setIsPreoperativeHistoryOpen] = useState(false);
-  const [isPreoperativeFormOpen, setIsPreoperativeFormOpen] = useState(false);
-  const [preoperativeEvaluations, setPreoperativeEvaluations] = useState<PreoperativeEvaluation[]>(
-    samplePreoperativeEvaluations,
-  );
+  const [isPreoperativeEvaluationOpen, setIsPreoperativeEvaluationOpen] = useState(false);
+  const [preoperativeEvaluations, setPreoperativeEvaluations] = useState<PreoperativeEvaluation[]>([]);
   const [isEditPatientOpen, setIsEditPatientOpen] = useState(false);
 
   useEffect(() => {
@@ -132,9 +132,10 @@ export default function PatientFileView() {
 
         setPatient(selectedPatient);
 
-        const [vitalsResult, appointmentsResult] = await Promise.allSettled([
+        const [vitalsResult, appointmentsResult, evaluationsResult] = await Promise.allSettled([
           getPatientVitalsHistory(Number(id), { limit: 50 }),
           getAppointments({ patientId: Number(id), limit: 100 }),
+          getPatientPreoperativeEvaluations(Number(id)),
         ]);
 
         if (!active) return;
@@ -151,6 +152,7 @@ export default function PatientFileView() {
                 }))
             : [],
         );
+        setPreoperativeEvaluations(evaluationsResult.status === 'fulfilled' ? evaluationsResult.value : []);
       } catch {
         if (active) {
           setError('No se pudo cargar la información del paciente.');
@@ -608,6 +610,10 @@ export default function PatientFileView() {
       <ClinicalStudiesModal
         isOpen={isClinicalStudiesOpen}
         patientName={patientName}
+        patientId={patient?.id ?? null}
+        doctorId={
+          Number(localStorage.getItem('user_rol') === 'DOCTOR' ? localStorage.getItem('doctor_id') : signingDoctorId) || undefined
+        }
         onClose={() => setIsClinicalStudiesOpen(false)}
       />
 
@@ -649,29 +655,53 @@ export default function PatientFileView() {
       <PreoperativeHistoryModal
         isOpen={isPreoperativeHistoryOpen}
         patientName={patientName}
-        patientDoc={patientDocument}
-        evaluations={preoperativeEvaluations}
+        patientDoc={String(patient?.id ?? '')}
+        evaluations={preoperativeEvaluations.map((evaluation) => ({
+          id: evaluation.id,
+          date: evaluation.evaluation_date,
+          intervention: evaluation.intervention,
+        }))}
         onClose={() => setIsPreoperativeHistoryOpen(false)}
         onAddEvaluation={() => {
           setIsPreoperativeHistoryOpen(false);
-          setIsPreoperativeFormOpen(true);
+          setIsPreoperativeEvaluationOpen(true);
         }}
       />
-
       <PreoperativeEvaluationModal
-        isOpen={isPreoperativeFormOpen}
+        isOpen={isPreoperativeEvaluationOpen}
         patient={patient}
-        onClose={() => setIsPreoperativeFormOpen(false)}
-        onSave={(evaluation: PreoperativeEvaluationForm) => {
-          setPreoperativeEvaluations((current) => [
-            {
-              id: Math.max(0, ...current.map((item) => item.id)) + 1,
-              date: evaluation.date,
-              intervention: evaluation.intervention,
-            },
-            ...current,
-          ]);
-          setIsPreoperativeFormOpen(false);
+        onClose={() => setIsPreoperativeEvaluationOpen(false)}
+        onSave={async (form) => {
+          if (!patient) return;
+          try {
+            const doctorId =
+              Number(localStorage.getItem('user_rol') === 'DOCTOR' ? localStorage.getItem('doctor_id') : signingDoctorId) || 0;
+            if (!doctorId) return;
+            const created = await createPreoperativeEvaluation({
+              patient_id: patient.id,
+              doctor_id: doctorId,
+              evaluation_date: form.date,
+              intervention: form.intervention,
+              content: form as unknown as Record<string, unknown>,
+            });
+            setPreoperativeEvaluations((current) => [
+              {
+                id: created.id,
+                patient_id: created.patient_id,
+                doctor_id: created.doctor_id,
+                evaluation_date: created.evaluation_date,
+                intervention: created.intervention,
+                content: created.content,
+                created_at: created.created_at,
+                updated_at: created.updated_at,
+                patient: created.patient,
+                doctor: created.doctor,
+              },
+              ...current,
+            ]);
+          } catch {
+            /* noop: la impresión ya se emitió */
+          }
         }}
       />
 

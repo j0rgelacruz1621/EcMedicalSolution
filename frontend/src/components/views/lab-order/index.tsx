@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Bell, CircleHelp, Save, Search, Trash2 } from 'lucide-react'
+import { Bell, CircleHelp, Printer, Save, Search, Trash2 } from 'lucide-react'
 import LeftSideBar from '../../left-sideBar'
 import { getPatients, type Patient } from '../../../services/patients/patient-services'
 import { getDoctor, type Doctor } from '../../../services/doctors/doctor-services'
 import {
   createLaboratoryOrder,
   getLaboratoryCategories,
+  getLaboratoryOrderPdf,
   type LaboratoryCategory,
   type LaboratoryOrder,
 } from '../../../services/laboratory/laboratory-services'
@@ -40,6 +41,8 @@ export default function LabOrderView() {
   const [search, setSearch] = useState('')
 
   const [patientId, setPatientId] = useState<number | null>(null)
+  const [lastOrderId, setLastOrderId] = useState<number | null>(null)
+  const [isPrinting, setIsPrinting] = useState(false)
   const [categories, setCategories] = useState<LaboratoryCategory[]>([])
   const [selectedArea, setSelectedArea] = useState<string>(fallbackAreas[0].name)
   const [selectedExams, setSelectedExams] = useState<string[]>([])
@@ -156,6 +159,7 @@ export default function LabOrderView() {
         kind: 'ok',
         text: `Orden #${order.id} guardada (${order.status}).`,
       })
+      setLastOrderId(order.id)
       setSelectedExams([])
       setIndication('')
     } catch (error) {
@@ -166,6 +170,21 @@ export default function LabOrderView() {
       setFeedback({ kind: 'error', text: message })
     } finally {
       setIsSaving(false)
+    }
+  }
+
+  async function handlePrint() {
+    if (!lastOrderId) return
+    setIsPrinting(true)
+    try {
+      const blob = await getLaboratoryOrderPdf(lastOrderId)
+      const url = URL.createObjectURL(blob)
+      window.open(url, '_blank')
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      setFeedback({ kind: 'error', text: 'No se pudo generar el PDF de la orden.' })
+    } finally {
+      setIsPrinting(false)
     }
   }
 
@@ -309,6 +328,16 @@ export default function LabOrderView() {
                 <button type="button" className="lo-btn lo-btn--ghost" onClick={() => navigate(`/reports${contextQuery}`)}>
                   Volver
                 </button>
+                {lastOrderId && (
+                  <button
+                    type="button"
+                    className="lo-btn lo-btn--ghost"
+                    disabled={isPrinting}
+                    onClick={handlePrint}
+                  >
+                    <Printer size={16} /> {isPrinting ? 'Abriendo PDF…' : `Imprimir orden #${lastOrderId}`}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="lo-btn lo-btn--primary"

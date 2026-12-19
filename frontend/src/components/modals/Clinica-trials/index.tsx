@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Activity, CalendarDays, ChevronDown, ChevronUp, Gauge, HeartPulse, Printer, Save, UserRound, X } from 'lucide-react';
+import { createClinicalStudy, type ClinicalStudyType } from '../../../services/clinical-studies/clinical-study-services';
 import './style.scss';
 
 interface ClinicalStudiesModalProps {
 	isOpen: boolean;
 	patientName: string;
+	patientId: number | null;
+	doctorId?: number;
 	onClose: () => void;
+	onSaved?: () => void;
 }
 
 const studySections = [
@@ -59,16 +63,32 @@ function EchoSectionTitle({ children }: { children: string }) {
 	return <h3 className="echo-section-title">{children}</h3>;
 }
 
-function EchocardiogramForm() {
+function EchocardiogramForm({ patientId, doctorId, onSaved }: { patientId: number | null; doctorId?: number; onSaved?: () => void }) {
 	const [values, setValues] = useState<EchoValues>(echoInitialValues);
 	const [conclusions, setConclusions] = useState(conclusionText);
+	const [saving, setSaving] = useState(false);
 
 	const updateValue = (field: keyof EchoValues, value: string) => {
 		setValues((current) => ({ ...current, [field]: value }));
 	};
 
-	const saveStudy = () => {
-		localStorage.setItem('ecmedical-ecocardiograma', JSON.stringify({ values, conclusions }));
+	const saveStudy = async () => {
+		if (!patientId || !doctorId || saving) return;
+		setSaving(true);
+		try {
+			await createClinicalStudy({
+				patient_id: patientId,
+				doctor_id: doctorId,
+				study_type: 'ECHOCARDIOGRAM' as ClinicalStudyType,
+				study_date: new Date().toISOString().slice(0, 10),
+				content: { values, conclusions },
+			});
+			onSaved?.();
+		} catch {
+			/* noop */
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	const segments = [
@@ -118,13 +138,29 @@ function EchocardiogramForm() {
 	);
 }
 
-function MapaForm() {
+function MapaForm({ patientId, doctorId, onSaved }: { patientId: number | null; doctorId?: number; onSaved?: () => void }) {
 	const [dayAverage, setDayAverage] = useState('');
 	const [nightAverage, setNightAverage] = useState('');
 	const [analysis, setAnalysis] = useState('');
+	const [saving, setSaving] = useState(false);
 
-	const saveMapa = () => {
-		localStorage.setItem('ecmedical-mapa', JSON.stringify({ dayAverage, nightAverage, analysis }));
+	const saveMapa = async () => {
+		if (!patientId || !doctorId || saving) return;
+		setSaving(true);
+		try {
+			await createClinicalStudy({
+				patient_id: patientId,
+				doctor_id: doctorId,
+				study_type: 'ABPM' as ClinicalStudyType,
+				study_date: new Date().toISOString().slice(0, 10),
+				content: { dayAverage, nightAverage, analysis },
+			});
+			onSaved?.();
+		} catch {
+			/* noop */
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	return (
@@ -151,12 +187,29 @@ function MapaForm() {
 	);
 }
 
-export default function ClinicalStudiesModal({ isOpen, patientName, onClose }: ClinicalStudiesModalProps) {
+export default function ClinicalStudiesModal({ isOpen, patientName, patientId, doctorId, onClose, onSaved }: ClinicalStudiesModalProps) {
 	const [openSection, setOpenSection] = useState('holter');
 	const [holterFindings, setHolterFindings] = useState('');
+	const [savingHolter, setSavingHolter] = useState(false);
 
-	const saveHolter = () => {
-		localStorage.setItem('ecmedical-holter-arritmias', holterFindings);
+	const saveHolter = async () => {
+		if (!patientId || !doctorId || savingHolter || !holterFindings.trim()) return;
+		setSavingHolter(true);
+		try {
+			await createClinicalStudy({
+				patient_id: patientId,
+				doctor_id: doctorId,
+				study_type: 'HOLTER' as ClinicalStudyType,
+				study_date: new Date().toISOString().slice(0, 10),
+				content: { findings: holterFindings },
+			});
+			setHolterFindings('');
+			onSaved?.();
+		} catch {
+			/* noop */
+		} finally {
+			setSavingHolter(false);
+		}
 	};
 
 	if (!isOpen) return null;
@@ -188,7 +241,7 @@ export default function ClinicalStudiesModal({ isOpen, patientName, onClose }: C
 								</button>
 								{isExpanded ? (
 									<div className="study-accordion-content">
-										{id === 'echocardiogram' ? <EchocardiogramForm /> : id === 'mapa' ? <MapaForm /> : <><textarea aria-label={`Resultado de ${title}`} placeholder={placeholder} value={holterFindings} onChange={(event) => setHolterFindings(event.target.value)} /><div className="study-actions"><button type="button" className="study-outline-button" onClick={saveHolter}><Save size={16} />Guardar</button><button type="button" className="study-outline-button" onClick={() => window.print()}><Printer size={17} />Imprimir</button></div></>}
+										{id === 'echocardiogram' ? <EchocardiogramForm patientId={patientId} doctorId={doctorId} onSaved={onSaved} /> : id === 'mapa' ? <MapaForm patientId={patientId} doctorId={doctorId} onSaved={onSaved} /> : <><textarea aria-label={`Resultado de ${title}`} placeholder={placeholder} value={holterFindings} onChange={(event) => setHolterFindings(event.target.value)} /><div className="study-actions"><button type="button" className="study-outline-button" disabled={savingHolter} onClick={saveHolter}><Save size={16} />Guardar</button><button type="button" className="study-outline-button" onClick={() => window.print()}><Printer size={17} />Imprimir</button></div></>}
 									</div>
 								) : null}
 							</section>
