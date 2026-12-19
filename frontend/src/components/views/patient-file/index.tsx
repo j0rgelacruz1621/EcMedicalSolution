@@ -13,13 +13,7 @@ import ClinicalStudiesModal from '../../modals/Clinica-trials';
 import SupplementaryTestsModal from '../../modals/Supplementary-tests';
 import ChestXrayHistoryModal from '../../modals/chest-xray-history';
 import NewChestXrayModal, { type ChestXrayRecord } from '../../modals/new-chest-xray';
-import PreoperativeHistoryModal, {
-  samplePreoperativeEvaluations,
-  type PreoperativeEvaluation,
-} from '../../modals/preoperative-history';
-import PreoperativeEvaluationModal, {
-  type PreoperativeEvaluationForm,
-} from '../../modals/preoperative-evaluation';
+import PreoperativeHistoryModal from '../../modals/preoperative-history';
 import NewSupplementaryTests from '../new-Supplementary-tests';
 import NewPatientModal from '../../modals/new-patient';
 import {
@@ -39,8 +33,6 @@ import { getAppointments } from '../../../services/appointments/appointment-serv
 import type { Recipe } from '../../../services/recipes/recipe-services';
 import { getPatientPreoperativeEvaluations, createPreoperativeEvaluation, type PreoperativeEvaluation } from '../../../services/preoperative-evaluations/preoperative-evaluation-services';
 import PreoperativeEvaluationModal, { type PreoperativeEvaluationForm } from '../../modals/preoperative-evaluation';
-
-
 
 const tabs = ['Información General', 'Historial Clínico', 'Récipes', 'Estudios', 'Paraclínicos', 'RX Tórax', 'Preoperatoria'];
 
