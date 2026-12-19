@@ -3,6 +3,8 @@ import { Activity, CalendarClock, HeartPulse, Plus, X } from 'lucide-react';
 
 import { useMemo } from 'react';
 import type { Patient, PatientVitals } from '../../../services/patients/patient-services';
+import { getPatientMedicalReports, type MedicalReport } from '../../../services/medical-reports/medical-report-services';
+import { useEffect, useState } from 'react';
 
 interface ClinicalHistoryModalProps {
   isOpen: boolean;
@@ -12,6 +14,12 @@ interface ClinicalHistoryModalProps {
   onClose: () => void;
   onAddHistory: () => void;
 }
+
+const REPORT_TYPE_LABEL: Record<string, string> = {
+  REPOSO_MEDICO: 'Informe de reposo',
+  CONSTANCIA_ASISTENCIA: 'Constancia de asistencia',
+  INFORME_MEDICO: 'Informe médico',
+};
 
 function formatDate(value?: string | null) {
   if (!value) return 'Sin registro';
@@ -52,6 +60,22 @@ export default function ClinicalHistoryModal({
   onAddHistory,
 }: ClinicalHistoryModalProps) {
   const latestVitals = vitalsHistory[0] ?? patient?.latestVitals ?? null;
+  const [medicalReports, setMedicalReports] = useState<MedicalReport[]>([]);
+
+  useEffect(() => {
+    if (!isOpen || !patient?.id) return;
+    let active = true;
+    getPatientMedicalReports(patient.id, { limit: 20 })
+      .then((result) => {
+        if (active) setMedicalReports(result.data ?? []);
+      })
+      .catch(() => {
+        if (active) setMedicalReports([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, patient?.id]);
 
   const metrics = useMemo(
     () => [
@@ -100,6 +124,15 @@ export default function ClinicalHistoryModal({
       });
     });
 
+    medicalReports.forEach((report) => {
+      events.push({
+        category: REPORT_TYPE_LABEL[report.type] || 'INFORME MÉDICO',
+        date: formatLongDate(report.issue_date),
+        title: report.title,
+        description: report.description || report.content,
+      });
+    });
+
     if (!events.length) {
       events.push({
         category: 'SIN REGISTROS',
@@ -110,7 +143,7 @@ export default function ClinicalHistoryModal({
     }
 
     return events;
-  }, [patient, vitalsHistory]);
+  }, [patient, vitalsHistory, medicalReports]);
 
   if (!isOpen) return null;
 

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { CalendarDays, Plus, Search, Save, Trash2, UserRound, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Search, Save, UserRound, X } from 'lucide-react';
+import { getLaboratoryCategories, type LaboratoryCategory } from '../../../services/laboratory/laboratory-services';
 import './style.scss';
 
 interface NewSupplementaryTestsProps {
@@ -23,7 +24,7 @@ interface CustomExam {
 	observations: string;
 }
 
-const laboratoryAreas: LaboratoryArea[] = [
+const fallbackLaboratoryAreas: LaboratoryArea[] = [
 	{ name: 'HEMATOLOGÍA', description: 'Complete los resultados para la serie roja y blanca', exams: ['Hematología completa', 'Contaje de plaquetas', 'Hb. y Hto', 'Frotis de sangre periférica', 'Grupo sanguíneo y Factor RH', 'VSG'] },
 	{ name: 'COAGULACIÓN', description: 'Complete los resultados para hemostasia y factores de la coagulación', exams: ['Tiempo de protrombina (PT)', 'Tiempo parcial de tromboplastina (PTT)', 'INR', 'Fibrinógeno', 'Tiempo de sangría'] },
 	{
@@ -133,34 +134,43 @@ const laboratoryAreas: LaboratoryArea[] = [
 	},
 ];
 
-const examsWithFreeAndTotal = new Set(['T3', 'T4', 'Testosterona']);
-const serologyFields: Record<string, string[]> = {
-	Toxoplasmosis: ['IgG', 'IgM'],
-	'Hepatitis A': ['IgG', 'IgM'],
-	'Hepatitis B': ['IgM', 'AC.I'],
-	'Hepatitis C': ['IgG', 'IgM'],
-	'Epstein Barr': ['IgG', 'IgM'],
-	Citomegalovirus: ['IgG', 'IgM'],
-	Dengue: ['IgG', 'IgM'],
-	Covid: ['IgG', 'IgM'],
-};
-
-function formatCurrentDate() {
-	return new Intl.DateTimeFormat('es-ES', {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric',
-	}).format(new Date());
-}
+/** Convierte las categorías del backend al formato de la vista. */
+const mapCatalogToAreas = (categories: LaboratoryCategory[]): LaboratoryArea[] =>
+	categories.map((category) => ({
+		name: category.name.toUpperCase(),
+		description: `Exámenes del área de ${category.name.toLowerCase()}`,
+		exams: category.tests.filter((test) => test.is_active).map((test) => test.name),
+	}));
 
 export default function NewSupplementaryTests({ patientName, onClose }: NewSupplementaryTestsProps) {
-	const [selectedArea, setSelectedArea] = useState('COAGULACIÓN');
+	const [laboratoryAreas, setLaboratoryAreas] = useState<LaboratoryArea[]>(fallbackLaboratoryAreas);
+	const [loadingCatalog, setLoadingCatalog] = useState(true);
+	const [selectedArea, setSelectedArea] = useState(fallbackLaboratoryAreas[0].name);
 	const [search, setSearch] = useState('');
-	const [values, setValues] = useState<Record<string, { result: string; observations: string; free?: string; total?: string; serology?: Record<string, string> }>>({});
-	const [customExams, setCustomExams] = useState<CustomExam[]>([
-		{ id: 1, name: '', result: '', observations: '' },
-	]);
-	const area = laboratoryAreas.find((item) => item.name === selectedArea) ?? laboratoryAreas[0];
+
+	useEffect(() => {
+		let active = true;
+		getLaboratoryCategories()
+			.then((categories) => {
+				if (!active) return;
+				const areas = mapCatalogToAreas(categories).filter((area) => area.exams.length > 0);
+				if (areas.length > 0) {
+					setLaboratoryAreas(areas);
+					setSelectedArea(areas[0].name);
+				}
+			})
+			.catch(() => {
+				/* El respaldo local ya está cargado. */
+			})
+			.finally(() => {
+				if (active) setLoadingCatalog(false);
+			});
+		return () => {
+			active = false;
+		};
+	}, []);
+	const [values, setValues] = useState<Record<string, { result: string; observations: string }>>({});
+	const area = laboratoryAreas.find((item) => item.name === selectedArea) ?? laboratoryAreas[0] ?? fallbackLaboratoryAreas[0];
 	const filteredExams = useMemo(() => area.exams.filter((exam) => exam.toLowerCase().includes(search.toLowerCase())), [area, search]);
 
 	const updateValue = (exam: string, field: 'result' | 'observations', value: string) => {
@@ -220,7 +230,7 @@ export default function NewSupplementaryTests({ patientName, onClose }: NewSuppl
 	return (
 		<div className="new-supplementary-overlay" role="dialog" aria-modal="true" aria-labelledby="new-supplementary-title">
 			<header className="new-supplementary-header">
-				<div className="new-supplementary-patient"><div className="new-supplementary-avatar"><UserRound size={21} /></div><div><h1>{patientName}</h1><p><CalendarDays size={13} /> {formatCurrentDate()} <span>•</span> <strong>Registro de Paraclínicos</strong></p></div></div>
+				<div className="new-supplementary-patient"><div className="new-supplementary-avatar"><UserRound size={21} /></div><div><h1>{patientName}</h1><p><CalendarDays size={13} /> {new Date().toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' })} <span>•</span> <strong>Registro de Paraclínicos</strong></p></div></div>
 				<button type="button" className="new-supplementary-close" aria-label="Cerrar registro de paraclínicos" onClick={onClose}><X size={22} /></button>
 			</header>
 
