@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Search, Save, UserRound, X } from 'lucide-react';
+import { getLaboratoryCategories, type LaboratoryCategory } from '../../../services/laboratory/laboratory-services';
 import './style.scss';
 
 interface NewSupplementaryTestsProps {
@@ -13,7 +14,7 @@ interface LaboratoryArea {
 	exams: string[];
 }
 
-const laboratoryAreas: LaboratoryArea[] = [
+const fallbackLaboratoryAreas: LaboratoryArea[] = [
 	{ name: 'HEMATOLOGÍA', description: 'Complete los resultados para la serie roja y blanca', exams: ['Hematología completa', 'Contaje de plaquetas', 'Hb. y Hto', 'Frotis de sangre periférica', 'Grupo sanguíneo y Factor RH', 'VSG'] },
 	{ name: 'COAGULACIÓN', description: 'Registre los tiempos y factores de coagulación', exams: ['Tiempo de protrombina (TP)', 'Tiempo parcial de tromboplastina (TPT)', 'INR', 'Fibrinógeno'] },
 	{ name: 'QUÍMICA', description: 'Complete los resultados del perfil químico', exams: ['Glicemia', 'Creatinina', 'Perfil lipídico', 'Hemoglobina glicosilada (HbA1c)', 'Ácido úrico', 'Transaminasas'] },
@@ -25,11 +26,43 @@ const laboratoryAreas: LaboratoryArea[] = [
 	{ name: 'OTROS', description: 'Agregue otros exámenes paraclínicos', exams: ['Examen adicional', 'Observación general'] },
 ];
 
+/** Convierte las categorías del backend al formato de la vista. */
+const mapCatalogToAreas = (categories: LaboratoryCategory[]): LaboratoryArea[] =>
+	categories.map((category) => ({
+		name: category.name.toUpperCase(),
+		description: `Exámenes del área de ${category.name.toLowerCase()}`,
+		exams: category.tests.filter((test) => test.is_active).map((test) => test.name),
+	}));
+
 export default function NewSupplementaryTests({ patientName, onClose }: NewSupplementaryTestsProps) {
-	const [selectedArea, setSelectedArea] = useState(laboratoryAreas[0].name);
+	const [laboratoryAreas, setLaboratoryAreas] = useState<LaboratoryArea[]>(fallbackLaboratoryAreas);
+	const [loadingCatalog, setLoadingCatalog] = useState(true);
+	const [selectedArea, setSelectedArea] = useState(fallbackLaboratoryAreas[0].name);
 	const [search, setSearch] = useState('');
+
+	useEffect(() => {
+		let active = true;
+		getLaboratoryCategories()
+			.then((categories) => {
+				if (!active) return;
+				const areas = mapCatalogToAreas(categories).filter((area) => area.exams.length > 0);
+				if (areas.length > 0) {
+					setLaboratoryAreas(areas);
+					setSelectedArea(areas[0].name);
+				}
+			})
+			.catch(() => {
+				/* El respaldo local ya está cargado. */
+			})
+			.finally(() => {
+				if (active) setLoadingCatalog(false);
+			});
+		return () => {
+			active = false;
+		};
+	}, []);
 	const [values, setValues] = useState<Record<string, { result: string; observations: string }>>({});
-	const area = laboratoryAreas.find((item) => item.name === selectedArea) ?? laboratoryAreas[0];
+	const area = laboratoryAreas.find((item) => item.name === selectedArea) ?? laboratoryAreas[0] ?? fallbackLaboratoryAreas[0];
 	const filteredExams = useMemo(() => area.exams.filter((exam) => exam.toLowerCase().includes(search.toLowerCase())), [area, search]);
 
 	const updateValue = (exam: string, field: 'result' | 'observations', value: string) => {
@@ -39,7 +72,7 @@ export default function NewSupplementaryTests({ patientName, onClose }: NewSuppl
 	return (
 		<div className="new-supplementary-overlay" role="dialog" aria-modal="true" aria-labelledby="new-supplementary-title">
 			<header className="new-supplementary-header">
-				<div className="new-supplementary-patient"><div className="new-supplementary-avatar"><UserRound size={21} /></div><div><h1>{patientName}</h1><p><CalendarDays size={13} /> 13 de Julio de 2026 <span>•</span> <strong>Registro de Paraclínicos</strong></p></div></div>
+				<div className="new-supplementary-patient"><div className="new-supplementary-avatar"><UserRound size={21} /></div><div><h1>{patientName}</h1><p><CalendarDays size={13} /> {new Date().toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' })} <span>•</span> <strong>Registro de Paraclínicos</strong></p></div></div>
 				<button type="button" className="new-supplementary-close" aria-label="Cerrar registro de paraclínicos" onClick={onClose}><X size={22} /></button>
 			</header>
 

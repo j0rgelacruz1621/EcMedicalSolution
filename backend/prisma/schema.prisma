@@ -36,6 +36,8 @@ model Doctor {
   office        Office?          @relation(fields: [officeId], references: [id], onUpdate: NoAction, map: "fk_doctors_office")
   reports       reports[]
   tasks         tasks[]
+  preoperativeEvaluations PreoperativeEvaluation[]
+  clinicalStudies     ClinicalStudy[]
 
   @@map("doctors")
 }
@@ -95,6 +97,8 @@ model Patient {
   recipes             Recipe[]
   medicalReports      MedicalReport[]
   laboratoryOrders    LaboratoryOrder[]
+  preoperativeEvaluations PreoperativeEvaluation[]
+  clinicalStudies     ClinicalStudy[]
 
   @@index([nationalId], map: "idx_patients_national_id")
   @@map("patients")
@@ -447,4 +451,39 @@ model LaboratoryOrderCustomTest {
 
   @@index([orderId, sortOrder], map: "laboratory_order_custom_tests_order_id_idx")
   @@map("laboratory_order_custom_tests")
+}
+
+model PreoperativeEvaluation {
+  id             BigInt   @id @default(autoincrement())
+  patientId      BigInt   @map("patient_id")
+  doctorId       BigInt   @map("doctor_id")
+  evaluationDate DateTime @map("evaluation_date") @db.Date
+  intervention   String   @db.VarChar(300)
+  content        Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "fk_preoperative_evaluations_patient")
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "fk_preoperative_evaluations_doctor")
+
+  @@index([patientId, evaluationDate], map: "preoperative_evaluations_patient_id_date_idx")
+  @@index([doctorId, evaluationDate], map: "preoperative_evaluations_doctor_id_date_idx")
+  @@map("preoperative_evaluations")
+}
+
+model ClinicalStudy {
+  id         BigInt   @id @default(autoincrement())
+  patientId  BigInt   @map("patient_id")
+  doctorId   BigInt   @map("doctor_id")
+  studyType  String   @map("study_type") @db.VarChar(50)
+  studyDate  DateTime @map("study_date") @db.Date
+  content    Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "fk_clinical_studies_patient")
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "fk_clinical_studies_doctor")
+
+  @@index([patientId, studyType, studyDate], map: "clinical_studies_patient_type_date_idx")
+  @@map("clinical_studies")
 }

@@ -18,6 +18,8 @@ import { PatientsModule } from './patients/patients.module';
 import { RecipesModule } from './recipes/recipes.module';
 import { MedicalReportsModule } from './medical-reports/medical-reports.module';
 import { LaboratoryModule } from './laboratory/laboratory.module';
+import { PreoperativeEvaluationsModule } from './preoperative-evaluations/preoperative-evaluations.module';
+import { ClinicalStudiesModule } from './clinical-studies/clinical-studies.module';
 
 @Module({
   imports: [
@@ -38,6 +40,8 @@ import { LaboratoryModule } from './laboratory/laboratory.module';
     RecipesModule,
     MedicalReportsModule,
     LaboratoryModule,
+    PreoperativeEvaluationsModule,
+    ClinicalStudiesModule,
   ],
   controllers: [AppController],
   providers: [
